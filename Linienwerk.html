@@ -1,0 +1,716 @@
+<!doctype html>
+<html lang="de">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src blob: data:; worker-src blob:">
+<title>Linienwerk · Centerline Tracing</title>
+<style>
+*{box-sizing:border-box}
+:root{--blue:#315cf5;--border:#e1e5eb;--muted:#687387;color:#192237;font:14px -apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif}
+body{margin:0;height:100dvh;display:flex;flex-direction:column}
+button,textarea{font:inherit;color:inherit}
+button,.btn{display:inline-flex;justify-content:center;align-items:center;gap:9px;border:1px solid #dce1e9;border-radius:9px;background:white;padding:0 15px;height:40px;font-weight:550;cursor:pointer;white-space:nowrap;font-size:13px}
+button:hover,.btn:hover{background:#f2f5fc;color:var(--blue)}
+button:disabled{opacity:.5;cursor:default}
+.primary{color:white;background:var(--blue);border-color:transparent}
+.primary:hover{background:#2249d4;color:white}
+svg.icon{width:18px;height:18px;flex:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;fill:none}
+header,footer,.row,h2,.bar,.actions,.legend{display:flex;align-items:center}
+header{height:76px;padding:0 28px;border-bottom:1px solid var(--border);gap:11px;flex:none}
+.logo{background:var(--blue);width:37px;height:37px;border-radius:11px;padding:6px}
+strong{font-size:21px;letter-spacing:-.8px}
+.sub{margin-left:7px;padding-left:17px;border-left:1px solid var(--border);color:var(--muted);line-height:24px}
+.actions{margin-left:auto;gap:10px}
+main{display:flex;flex:1;min-height:0}
+aside{width:316px;overflow:auto;flex:none;border-right:1px solid var(--border);display:flex;flex-direction:column}
+section{padding:25px 24px;border-bottom:1px solid var(--border)}
+h2{font-size:15px;letter-spacing:-.25px;gap:10px;margin:0 0 20px}
+h2 .icon{color:#495771}
+#drop{height:145px;width:100%;flex-direction:column;border:1.5px dashed #a8bbfb;border-radius:12px;background:#f6f8ff;gap:8px}
+#drop .icon{width:27px;height:27px;color:var(--blue);margin-bottom:4px}
+small,.small{font-size:12px;color:var(--muted);font-weight:400}
+kbd{font:11px inherit;background:white;border:1px solid #dce1ea;padding:2px 4px;border-radius:4px}
+summary{list-style:none;display:flex;align-items:center;gap:9px;font-size:13px;font-weight:500;cursor:pointer;margin-top:18px}
+summary::-webkit-details-marker{display:none}
+summary .icon:last-child{margin-left:auto}
+details[open] summary .icon:last-child{transform:rotate(180deg)}
+textarea{margin:12px 0 6px;padding:10px;width:100%;height:100px;border:1px solid var(--border);border-radius:8px;font:12px monospace;resize:vertical}
+.row{justify-content:space-between;font-size:13px;font-weight:500;gap:6px}
+output{color:#254fdc;background:#eef2ff;border-radius:6px;padding:5px 8px;min-width:55px;text-align:center;font-size:12px;font-weight:600;font-variant-numeric:tabular-nums}
+input{cursor:pointer;margin:0}
+input[type=range]{appearance:none;width:100%;height:5px;border-radius:6px;display:block;margin:15px 0 26px;background:linear-gradient(to right,var(--blue) var(--p),#e6eaf1 var(--p))}
+input[type=range]:last-child{margin-bottom:6px}
+input[type=range]::-webkit-slider-thumb{appearance:none;width:16px;height:16px;border:2px solid white;border-radius:100%;background:var(--blue);box-shadow:0 1px 5px #1a33684d}
+input[type=range]::-moz-range-thumb{background:var(--blue);border:2px solid white;border-radius:100%}
+input[type=checkbox]{appearance:none;background:#c9d0dc;padding:3px;border-radius:14px;width:35px;height:20px;flex:none}
+input:checked{background:var(--blue)}
+input[type=checkbox]:before{display:block;content:"";background:white;border-radius:100%;width:14px;height:14px;box-shadow:0 1px 3px #0002}
+input:checked:before{transform:translateX(15px)}
+label.row{cursor:pointer;margin-top:18px}
+#reset{margin-left:auto;border:none;height:auto;padding:2px;color:var(--muted)}
+.local{display:flex;align-items:center;gap:8px;padding:20px 24px;margin-top:auto}
+#workspace{display:flex;flex-direction:column;min-width:0;flex:1;background:#f8f9fc}
+#workspace.big{position:fixed;inset:0;z-index:5}
+#stage{flex:1;min-height:0;position:relative;background:radial-gradient(#dce1eb .85px,transparent 1px) center/20px 20px}
+#view{position:absolute;width:100%;height:100%;cursor:grab;touch-action:none}
+#view:active{cursor:grabbing}
+.bar,#expand,.file{box-shadow:0 2px 7px #162c5410;border:1px solid var(--border);background:white;border-radius:10px;position:absolute}
+.file{left:22px;top:21px;display:flex;gap:9px;align-items:center;font-size:13px;padding:10px 13px;font-weight:500;max-width:70%}
+#name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.file .icon{color:var(--blue)}
+#expand{right:22px;top:21px;width:40px}
+.bar{bottom:24px;padding:4px;left:50%;transform:translateX(-50%)}
+.bar button{border:none;padding:0;width:35px;height:33px;border-radius:6px}
+#zoom{width:65px;font-size:13px;text-align:center;font-variant-numeric:tabular-nums}
+#fit{margin-left:10px}
+.bar:after{content:"";position:absolute;right:43px;width:1px;background:var(--border);height:21px}
+footer{padding:0 24px;height:50px;border-top:1px solid var(--border);background:white;gap:20px;font-size:12px;color:#59667b}
+.legend{gap:7px}
+.legend:before{content:"";width:20px;height:3px;background:var(--blue);border-radius:5px}
+.gray:before{background:#cbd1dd;height:7px}
+#status{margin-left:auto;display:flex;align-items:center;gap:8px}
+#status:before{content:"";width:7px;height:7px;border-radius:100%;background:#20b17b}
+#status.busy:before{background:#f5ae32}
+#toast{position:absolute;bottom:85px;left:50%;transform:translateX(-50%);background:#192237;color:white;border-radius:10px;padding:12px 18px;font-size:13px;width:max-content;max-width:90%}
+body.drag:after{content:"SVG hier ablegen";position:fixed;inset:10px;background:#eff4ffed;color:var(--blue);border:2px dashed;border-radius:18px;display:grid;place-items:center;font-size:24px;pointer-events:none;z-index:9}
+dialog{border:none;border-radius:12px;width:min(450px,90vw)}
+@media(max-width:950px){.sub{display:none}aside{width:280px}section{padding:20px}header{padding:0 15px}footer{gap:10px;padding:0 10px}}
+@media(max-width:760px){body{height:auto}header{height:auto;flex-wrap:wrap;padding:12px}.actions{width:100%;gap:5px}.actions button{flex:1;font-size:12px;padding:0 5px}.actions .icon{display:none}main{flex-direction:column-reverse}aside{width:100%;border:0}#workspace{min-height:390px;height:52dvh;flex:none;border-bottom:1px solid var(--border)}footer{font-size:11px;flex-wrap:wrap}.legend:before{width:12px}.bar{bottom:10px}.file,#expand{top:10px}#drop{height:110px}}
+#gapBox{padding-top:16px}
+#gapBox small{display:block;line-height:1.45;margin-top:8px}
+#secondKey:before{background:#a346d1}
+#secondKey{display:none}
+@media(min-width:761px){section{padding:19px 22px}#drop{height:121px}input[type=range]{margin:12px 0 20px}input[type=range]:last-child{margin-bottom:5px}}
+</style>
+<header><svg class="logo" viewBox="0 0 32 32" fill="none" stroke="white" stroke-width="2.6" stroke-linecap="round"><path d="M3 23C14 23 10 5 20 5M7 27C21 27 16 9 28 9M16 28C24 26 22 15 29 15"/></svg><strong>Linienwerk</strong><span class="sub">Centerline Tracing</span>
+<div class="actions"><button id="copy" disabled><i data-i="copy"></i>SVG in Zwischenablage kopieren</button><button id="save" class="primary" disabled><i data-i="download"></i>Als SVG herunterladen</button></div></header>
+<main><aside>
+<section><h2><i data-i="import"></i>SVG importieren</h2>
+<button id="drop"><i data-i="upload"></i>SVG ablegen oder auswählen<small>Einfügen mit <kbd id="key">Strg</kbd> + <kbd>V</kbd></small></button>
+<input type="file" id="file" accept=".svg,image/svg+xml" hidden>
+<details><summary><i data-i="code"></i>SVG-Code einfügen<i data-i="down"></i></summary><textarea id="code" placeholder="&lt;svg …&gt;…&lt;/svg&gt;" aria-label="SVG-Code" spellcheck="false"></textarea><button id="apply">Code übernehmen</button></details>
+</section>
+<section><h2><i data-i="sliders"></i>Vektorisierung<button id="reset" title="Regler zurücksetzen" aria-label="Regler zurücksetzen"><i data-i="reset"></i></button></h2>
+<div class="row"><label for="res">Auflösung</label><output for="res"></output></div><input id="res" type="range" min="512" max="4096" step="128" value="2048">
+<div class="row"><label for="curve">Kurvenglättung</label><output for="curve"></output></div><input id="curve" type="range" min="0" max="100" step="1" value="80" title="Weiche Bézierkurven. Bei 0 % bleiben gerade Segmente erhalten.">
+<div class="row"><label for="smooth">Pfadvereinfachung</label><output for="smooth"></output></div><input id="smooth" type="range" min="0" max="6" step=".1" value="0.8">
+<div class="row"><label for="prune">Min. Astlänge</label><output for="prune"></output></div><input id="prune" type="range" min="0" max="100" value="28">
+</section>
+<section>
+<label class="row" style="margin-top:0;font-weight:600;font-size:14px">Zentrierte Doppellinie<input type="checkbox" id="parallel"></label>
+<div id="gapBox" hidden>
+<div class="row"><label for="gap">Linienabstand</label><output id="distance" for="gap">1,0 mm</output></div>
+<input type="range" id="gap" min="0.1" max="10" value="1" step=".1">
+<small>Beide Linien liegen jeweils <b id="halfGap"></b> von der Mitte entfernt. Bei engen Bögen und Kreuzungen können sie sich überschneiden.</small>
+</div></section>
+<section><h2><i data-i="layers"></i>Ansicht &amp; Export</h2>
+<label class="row">Originalkontur anzeigen<input type="checkbox" id="original" checked></label>
+<label class="row" title="Originale viewBox und Maße übernehmen. Ausgeschaltet wird auf die Mittellinie zugeschnitten.">Originalkoordinaten behalten<input type="checkbox" id="coords" checked></label>
+</section>
+<div class="local small"><i data-i="lock"></i>Lokale Verarbeitung im Browser</div>
+</aside>
+<div id="workspace">
+<div id="stage">
+<svg id="view" aria-label="Vorschau der Mittellinien"><g id="world"><image id="under" opacity=".16"/><g id="drawing"><path id="lines" fill="none" stroke="#315cf5" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" vector-effect="non-scaling-stroke"/><path id="second" fill="none" stroke="#a346d1" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></g></g></svg>
+<div class="file"><i data-i="file"></i><span id="name">Beispiel.svg</span></div>
+<button id="expand" title="Ansicht umschalten" aria-label="Ansicht umschalten"><i data-i="expand"></i></button>
+<div class="bar"><button id="minus" aria-label="Verkleinern"><i data-i="minus"></i></button><span id="zoom">100 %</span><button id="plus" aria-label="Vergrößern"><i data-i="plus"></i></button><button id="fit" title="Einpassen" aria-label="Einpassen"><i data-i="fit"></i></button></div>
+<div id="toast" role="alert" hidden></div></div>
+<footer><span class="legend gray">Original</span><span class="legend" id="firstKey">Mittellinie</span><span class="legend" id="secondKey">Linie 2</span><span id="status" role="status">Bereit</span></footer>
+</div></main>
+<dialog id="manual">Automatisches Kopieren ist gesperrt. Bitte den markierten SVG-Code mit Strg/Cmd + C kopieren.<textarea readonly></textarea><form method="dialog"><button>Schließen</button></form></dialog>
+<script>
+'use strict';
+const $=id=>document.getElementById(id), icons={
+copy:'M9 9h12v12H9z M15 6V3H3v12h3',download:'M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5',import:'M14 2H5v20h14V7l-5-5v5h5M8 14h8m-4-4v8',upload:'M7 18H6a5 5 0 0 1 0-10 6.5 6.5 0 0 1 12 1 4.5 4.5 0 0 1 0 9h-1M12 21V10m-4 4 4-4 4 4',code:'M6 7l-5 5 5 5m12-10 5 5-5 5M14 4l-4 16',down:'M6 9l6 6 6-6',sliders:'M3 7h3m5 0h10M3 17h10m5 0h3M6 7a2.5 2.5 0 1 0 5 0 2.5 2.5 0 1 0-5 0M13 17a2.5 2.5 0 1 0 5 0 2.5 2.5 0 1 0-5 0',reset:'M4 10a8 8 0 1 1 1 7M4 4v6h6',layers:'M2 7l10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5',lock:'M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3M12 14v3',file:'M14 2H5v20h14V7l-5-5v5h5M9 16l2-4 2 4 2-4',expand:'M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6',fit:'M3 8V3h5m8 0h5v5m0 8v5h-5m-8 0H3v-5M7 8h10v8H7z',minus:'M5 12h14',plus:'M5 12h14M12 5v14'};
+document.querySelectorAll('i').forEach(i=>i.outerHTML='<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="'+icons[i.dataset.i]+'"/></svg>');
+if(/Mac|iPhone|iPad/.test(navigator.platform))$('key').textContent='⌘';
+const example=`<svg viewBox="0 0 630 320" width="630" height="320" xmlns="http://www.w3.org/2000/svg"><g transform="rotate(-6 315 160)" fill="none" stroke="black" stroke-width="16" stroke-linejoin="round" stroke-linecap="round">
+<path d="M39 145 C4 89 116 22 151 52 C181 77 103 196 85 231 M62 180 Q163 145 252 144 M253 54 C221 107 169 245 206 232 Q229 225 259 180"/>
+<path d="M319 162 C305 122 248 178 257 216 C266 251 309 204 328 146 C300 225 318 264 399 133 C466 22 407 21 372 153 C342 269 408 248 475 104 C511 25 459 31 435 158 C412 269 476 226 499 181"/>
+<path d="M532 145 C493 141 471 238 511 228 C548 219 565 126 528 145 C502 162 558 202 594 152"/>
+<path stroke-width="13" d="M152 275 Q315 238 495 270"/>
+</g></svg>`;
+// Detached worker, embedded so the file also runs offline.
+function traceWorker(){
+let w,h,a,dirs,edges,dots,mask;
+function thin(){
+ const n=a.length, flags=new Uint8Array(n),q=[[],[]],lut=new Uint8Array(256);
+ for(let m=0;m<256;m++){
+ let count=0,runs=0;
+ for(let k=0;k<8;k++)if(m&(1<<k)){count++;if(!(m&(1<<((k+1)%8))))runs++}
+ if(count>=2&&count<=6&&runs===1){
+ if((m&21)!==21&&(m&84)!==84)lut[m]|=1;
+ if((m&69)!==69&&(m&81)!==81)lut[m]|=2;
+ }}
+ function add(i){if(!a[i])return;if(!(flags[i]&1))q[0].push(i);if(!(flags[i]&2))q[1].push(i);flags[i]=3}
+ for(let i=w;i<n-w;i++)if(a[i]&&!(a[i-1]&&a[i+1]&&a[i-w]&&a[i+w]))add(i);
+ let changed;
+ do{
+ changed=false;
+ for(let s=0;s<2;s++){
+ const del=[],bit=1<<s;
+ for(const i of q[s]){
+ flags[i]&=~bit;if(!a[i])continue;
+ let mask=0;for(let j=0;j<8;j++)mask|=a[i+dirs[j]]<<j;
+ if(lut[mask]&bit)del.push(i);
+ }
+ q[s]=[];
+ if(del.length)changed=true;
+ // Preserve the center of a component that shrank to a 2×2 block.
+ const protectedPixels=[];
+ for(const i of del){
+ if(a[i+1]&&a[i+w]&&a[i+w+1]&&!a[i-1]&&!a[i+w-1]&&!a[i+2]&&!a[i+w+2]){
+ let isolated=true;
+ for(let j=-1;j<=2;j++)if(a[i-w+j]||a[i+2*w+j])isolated=false;
+ if(isolated)protectedPixels.push(i);
+ }
+ }
+ for(const i of del)a[i]=0;
+ for(const i of protectedPixels)a[i]=1;
+ for(const i of del)for(const d of dirs)add(i+d);
+ }
+ }while(changed)
+}
+function graph(){
+ const links=new Uint8Array(a.length),degree=new Uint8Array(a.length),list=[];
+ for(let i=w;i<a.length-w;i++)if(a[i]){
+ list.push(i);
+ for(let k=0;k<8;k++){
+ if(!a[i+dirs[k]])continue;
+ if(k%2&&(a[i+dirs[k-1]]||a[i+dirs[(k+1)%8]]))continue;
+ links[i]|=1<<k;degree[i]++;
+ }}
+ // A solid 2×2 junction needs only three connections.
+ for(const i of list)if(a[i+1]&&a[i+w]&&a[i+w+1]){
+ const options=[[i,2],[i,4],[i+1,4],[i+w,2]].filter(([u,k])=>links[u]&(1<<k));
+ if(options.length!==4)continue;
+ const score=([u,k])=>degree[u]+degree[u+dirs[k]];
+ const [u,k]=options.sort((a,b)=>score(b)-score(a))[0],v=u+dirs[k];
+ links[u]^=1<<k;links[v]^=1<<(k+4);degree[u]--;degree[v]--;
+ }
+ dots=list.filter(i=>!degree[i]);
+ edges=[];
+ function walk(start){
+ while(links[start]){
+ let i=start,p=[i],len=0;
+ do{
+ let k=31-Math.clz32(links[i]);
+ links[i]^=1<<k;i+=dirs[k];links[i]^=1<<((k+4)%8);
+ p.push(i);len+=k%2?Math.SQRT2:1;
+ }while(degree[i]===2&&links[i]);
+ edges.push({p,len});
+ }}
+ for(const i of list)if(degree[i]!==2)walk(i);
+ for(const i of list)if(links[i])walk(i);
+}
+function simplify(p,t){
+ if(p.length<3||!t)return p;
+ const keep=new Uint8Array(p.length),stack=[0,p.length-1];
+ keep[0]=keep[p.length-1]=1;
+ while(stack.length){
+ const j=stack.pop(),i=stack.pop(),[x,y]=p[i],u=p[j][0]-x,v=p[j][1]-y,l=u*u+v*v;
+ let best=t*t,idx=-1;
+ for(let k=i+1;k<j;k++){
+ const dx=p[k][0]-x,dy=p[k][1]-y,f=l?Math.max(0,Math.min(1,(dx*u+dy*v)/l)):0,d=(dx-f*u)**2+(dy-f*v)**2;
+ if(d>best){best=d;idx=k}
+ }
+ if(idx>=0){keep[idx]=1;stack.push(i,idx,idx,j)}
+ }
+ const out=p.filter((_,i)=>keep[i]);
+ return out.length===2&&!((out[0][0]-out[1][0])**2+(out[0][1]-out[1][1])**2)?p:out;
+}
+// Smooth before simplification. Reflect the stroke at fixed endpoints,
+// and wrap the kernel around free loops to avoid a visible seam.
+function blur(points,sigma,periodic){
+ const n=points.length-1;
+ if(n<3)return points;
+ const radius=Math.min(n,Math.ceil(3*sigma)),weights=[];
+ let total=1;
+ for(let k=1;k<=radius;k++){weights[k]=Math.exp(-.5*(k/sigma)**2);total+=2*weights[k]}
+ const out=points.map(([x,y],i)=>{
+ if(!periodic&&(i===0||i===n))return [x,y];
+ for(let k=1;k<=radius;k++){
+ const l=i-k,r=i+k;
+ const a=points[l<0?(periodic?n+l:-l):l],b=points[r>n?(periodic?r-n:2*n-r):r];
+ x+=weights[k]*((l<0&&!periodic?2*points[0][0]-a[0]:a[0])+(r>n&&!periodic?2*points[n][0]-b[0]:b[0]));
+ y+=weights[k]*((l<0&&!periodic?2*points[0][1]-a[1]:a[1])+(r>n&&!periodic?2*points[n][1]-b[1]:b[1]));
+ }
+ return [x/total,y/total];
+ });
+ if(periodic)out[n]=out[0];
+ return out;
+}
+// Cancel the leading curvature bias of Gaussian averaging. Narrow the
+// window locally wherever the result would drift away from the skeleton.
+function centered(raw,strength,periodic){
+ // Intersect both sides of the original black region along a local normal.
+ // Reject asymmetric sections near forks and keep junction anchors fixed.
+ const n=raw.length-1,span=Math.max(1,Math.min(8,Math.floor(n/10)));
+ const guide=blur(raw,Math.min(3,n/10),periodic);
+ const balanced=raw.map(([x,y],i)=>{
+ const l=guide[periodic?(i-span+n)%n:Math.max(0,i-span)];
+ const r=guide[periodic?(i+span)%n:Math.min(n,i+span)];
+ const len=Math.hypot(r[1]-l[1],r[0]-l[0]);
+ if(!len||n<6)return [x,y];
+ const u=(l[1]-r[1])/len,v=(r[0]-l[0])/len;
+ function boundary(sign){
+ for(let d=.5;d<=128;d+=.5){
+ const X=Math.round(x+sign*u*d),Y=Math.round(y+sign*v*d);
+ if(X<0||Y<0||X>=w||Y>=h||!mask[Y*w+X])return d-.25;
+ }
+ return Infinity;
+ }
+ const plus=boundary(1),minus=boundary(-1),delta=(plus-minus)/2;
+ if(!Number.isFinite(delta)||Math.abs(delta)>Math.min(3,1+.08*(plus+minus)))return [x,y];
+ const fade=periodic?1:Math.min(1,i/span,(n-i)/span);
+ return [x+u*delta*fade,y+v*delta*fade];
+ });
+ raw=balanced;
+ const ref=blur(raw,1.1,periodic);
+ let sigma=Math.min((raw.length-1)/14,1.1+Math.max(w,h)*.009*strength*strength);
+ let filtered=ref;
+ const scales=[];
+ while(sigma>1.2){scales.unshift(sigma);sigma*=.5}
+ for(const s of scales){
+ const fine=blur(raw,s,periodic),wide=blur(raw,2*s,periodic);
+ filtered=ref.map(([x,y],i)=>{
+ const u=(4*fine[i][0]-wide[i][0])/3,v=(4*fine[i][1]-wide[i][1])/3;
+ const f=Math.exp(-((u-x)**2+(v-y)**2)/.48);
+ return [filtered[i][0]+f*(u-filtered[i][0]),filtered[i][1]+f*(v-filtered[i][1])];
+ });
+ }
+ // Suppress short ripples introduced by abrupt changes in edge confidence.
+ // Two blur widths cancel quadratic shrinkage on ordinary bends.
+ const width=Math.min(n/16,Math.max(w,h)*.0048*strength);
+ if(width>1){
+ const fine=blur(filtered,width,periodic),wide=blur(filtered,width*2,periodic);
+ filtered=fine.map(([x,y],i)=>[(4*x-wide[i][0])/3,(4*y-wide[i][1])/3]);
+ }
+ return {ref:filtered,filtered};
+}
+// Fit a Hermite cubic to each simplified interval. Check against the
+// lightly de-pixelated center at every sample and split if necessary.
+function fitCenter(raw,strength,periodic,t){
+ const {ref,filtered:p}=centered(raw,strength,periodic);
+ const n=p.length-1,dist=[0],out=[p[0]];
+ for(let i=1;i<=n;i++)dist.push(dist[i-1]+Math.hypot(p[i][0]-p[i-1][0],p[i][1]-p[i-1][1]));
+ // Lock nearly straight runs between junctions to their endpoint chord.
+ const dx=p[n][0]-p[0][0],dy=p[n][1]-p[0][1],len=Math.hypot(dx,dy);
+ const limit=Math.min(len*.03,Math.max(w,h)*.00165)*strength;
+ if(len>8&&dist[n]<1.04*len&&p.every(([x,y])=>Math.abs((x-p[0][0])*dy-(y-p[0][1])*dx)<=limit*len)){
+ return [p[0],[p[0][0]+dx/3,p[0][1]+dy/3],[p[n][0]-dx/3,p[n][1]-dy/3],p[n]];
+ }
+ const knots=simplify(p,t*(1+strength*1.5));
+ const tangents=new Map();
+ function tangent(i){
+ if(tangents.has(i))return tangents.get(i);
+ const k=Math.min(Math.max(1,Math.round(1+strength*4)),Math.max(1,Math.floor(n/10)));
+ const a=p[periodic?(i-k+n)%n:Math.max(0,i-k)],b=p[periodic?(i+k)%n:Math.min(n,i+k)];
+ const x=b[0]-a[0],y=b[1]-a[1],l=Math.hypot(x,y)||1;
+ const dir=[x/l,y/l];tangents.set(i,dir);return dir;
+ }
+ function segment(i,j){
+ const a=p[i],b=p[j],u=tangent(i),v=tangent(j),len=dist[j]-dist[i];
+ const h=Math.min(len/3,Math.hypot(b[0]-a[0],b[1]-a[1])*.42);
+ const c=[a[0]+u[0]*h,a[1]+u[1]*h],d=[b[0]-v[0]*h,b[1]-v[1]*h];
+ let worst=.75**2,split=0;
+ for(let k=i+1;k<j;k++){
+ const z=(dist[k]-dist[i])/(len||1),q=1-z;
+ const x=q**3*a[0]+3*q*q*z*c[0]+3*q*z*z*d[0]+z**3*b[0];
+ const y=q**3*a[1]+3*q*q*z*c[1]+3*q*z*z*d[1]+z**3*b[1];
+ const err=(x-ref[k][0])**2+(y-ref[k][1])**2;
+ if(err>worst){worst=err;split=k}
+ }
+ if(split){
+ if(Math.min(split-i,j-split)<(j-i)/6)split=(i+j)>>1;
+ segment(i,split);segment(split,j);
+ }else out.push(c,d,b);
+ }
+ let left=0;
+ for(let k=1;k<knots.length;k++){
+ const right=p.indexOf(knots[k],left+1);
+ segment(left,right);left=right;
+ }
+ return out;
+}
+function vectorize(min,t,strength){
+ const nodes=new Map(),active=new Set(edges);
+ for(const e of edges){
+ const x=e.p[0],y=e.p.at(-1);
+ for(const i of [x,y]){if(!nodes.has(i))nodes.set(i,new Set());nodes.get(i).add(e)}
+ }
+ function degree(i){let n=0;for(const e of nodes.get(i))n+=e.p[0]===e.p.at(-1)?2:1;return n}
+ // Never remove an isolated stroke or a closed loop.
+ for(const e of edges.filter(e=>e.len<min).sort((a,b)=>a.len-b.len)){
+ const i=e.p[0],j=e.p.at(-1),x=degree(i),y=degree(j);
+ if(x===1&&y>=3||y===1&&x>=3){active.delete(e);nodes.get(i).delete(e);nodes.get(j).delete(e)}
+ }
+ // A single skeleton pixel (e.g. the dot of an i) needs a drawable segment.
+ const paths=dots.map(i=>[[i%w-.5,Math.floor(i/w)],[i%w+.5,Math.floor(i/w)]]);
+ function follow(e,i){
+ let points=[],anchors=[0];
+ do{
+ active.delete(e);
+ const p=e.p[0]===i?e.p:e.p.slice().reverse();
+ for(let k=points.length?1:0;k<p.length;k++)points.push([p[k]%w,Math.floor(p[k]/w)]);
+ i=p.at(-1);if(degree(i)>2)anchors.push(points.length-1);
+ // Continue along the closest outgoing tangent without retracing an edge.
+ const [x,y]=points.at(-1),[u,v]=points[Math.max(0,points.length-9)];
+ e=null;let best=-Infinity;
+ for(const next of nodes.get(i))if(active.has(next)){
+ const q=next.p,k=Math.min(q.length-1,8),j=q[0]===i?q[k]:q[q.length-1-k];
+ const dx=j%w-x,dy=Math.floor(j/w)-y,score=((x-u)*dx+(y-v)*dy)/(Math.hypot(dx,dy)||1);
+ if(score>best){best=score;e=next}
+ }
+ }while(e);
+ if(anchors.at(-1)!==points.length-1)anchors.push(points.length-1);
+ const result=[];
+ for(let j=1;j<anchors.length;j++){
+ const raw=points.slice(anchors[j-1],anchors[j]+1);
+ const loop=raw[0][0]===raw.at(-1)[0]&&raw[0][1]===raw.at(-1)[1];
+ const isolated=loop&&anchors.length===2&&degree(i)===2;
+ const tol=loop?Math.min(t,raw.length/50):t;
+ const part=strength?fitCenter(raw,strength,isolated,tol):simplify(raw,tol);
+ if(!result.length)result.push(part[0]);
+ for(let k=1;k<part.length;k++)result.push(part[k]);
+ }
+ paths.push(result);
+ }
+ for(const [i,set] of nodes)if(degree(i)===1)for(const e of set)if(active.has(e))follow(e,i);
+ for(const [i,set] of nodes)if([...set].filter(e=>active.has(e)&&e.p[0]!==e.p.at(-1)).length%2)follow([...set].find(e=>active.has(e)),i);
+ for(const e of active)follow(e,e.p[0]);
+ return paths;
+}
+onmessage=({data:d})=>{
+ if(d.a){a=d.a;mask=a.slice();w=d.w;h=d.h;dirs=[-w,1-w,1,w+1,w,w-1,-1,-1-w];thin();graph()}
+ postMessage({id:d.id,paths:vectorize(d.min,d.t,d.strength)});
+};
+}
+const workerURL=URL.createObjectURL(new Blob(['('+traceWorker.toString()+')()'],{type:'text/javascript'}));
+const ns='http://www.w3.org/2000/svg',num=n=>Number(n.toFixed(6)),attr=(e,k,v)=>e.setAttribute(k,v);
+function lengthOf(value){
+ const m=/^\s*(\d*\.?\d+(?:e[+-]?\d+)?)\s*(px|pt|pc|mm|cm|in|Q)?\s*$/i.exec(value||'');
+ return m?Number(m[1])*({px:1,pt:96/72,pc:16,mm:96/25.4,cm:96/2.54,in:96,q:96/101.6}[(m[2]||'px').toLowerCase()]):0;
+}
+function parse(source){
+ let s=source.trim().replace(/<!--[\s\S]*?-->/g,'');
+ if(/<!ENTITY/i.test(s))throw Error('SVG mit XML-Entitäten wird nicht unterstützt.');
+ if(!/<svg[\s>]/i.test(s))s='<svg xmlns="'+ns+'">'+s+'</svg>';
+ const doc=new DOMParser().parseFromString(s,'image/svg+xml'),root=doc.documentElement;
+ if(root.localName!=='svg'||doc.querySelector('parsererror'))throw Error('Ungültiger SVG-Code. Bitte den vollständigen SVG-Code einfügen.');
+ const svg=document.createElementNS(ns,'svg'),g=document.createElementNS(ns,'g');
+ svg.append(g);
+ const props=['display','visibility','fill','fill-rule','stroke','stroke-width','stroke-linecap','stroke-linejoin','stroke-miterlimit','opacity'];
+ const css=[];
+ for(const style of doc.querySelectorAll('style'))for(const m of style.textContent.replace(/\/\*[\s\S]*?\*\//g,'').matchAll(/([^{}]+)\{([^{}]*)\}/g)){
+ for(const sel of m[1].split(','))if(/^[\w.# -]+$/.test(sel.trim()))css.push([sel.trim(),m[2]]);
+ }
+ let count=0,pad=0;
+ function visit(el,parent,inherited){
+ const tag=el.localName;
+ if(!['svg','g','a','path','polygon','polyline','rect','circle','ellipse','line'].includes(tag))return;
+ const st={...inherited};
+ for(const k of props)if(el.hasAttribute(k))st[k]=el.getAttribute(k);
+ function declarations(s){for(const item of s.split(';')){let [k,v]=item.split(':');if(v&&props.includes(k.trim()))st[k.trim()]=v.replace(/!important/g,'').trim()}}
+ for(const [sel,d] of css)try{if(el.matches(sel))declarations(d)}catch{}
+ declarations(el.getAttribute('style')||'');
+ if(st.display==='none'||st.visibility==='hidden'||Number(st.opacity)===0)return;
+ const group=['g','svg','a'].includes(tag),b=document.createElementNS(ns,group?'g':tag);
+ parent.append(b);
+ if(el.hasAttribute('transform'))attr(b,'transform',el.getAttribute('transform'));
+ if(group){for(const child of el.children)visit(child,b,st);return}
+ for(const k of ['d','points','x','y','x1','y1','x2','y2','width','height','rx','ry','r','cx','cy'])if(el.hasAttribute(k))attr(b,k,el.getAttribute(k));
+ const stroke=st.stroke&&st.stroke!=='none';
+ attr(b,'fill',st.fill==='none'&&stroke?'none':'black');
+ if(st['fill-rule']==='evenodd')attr(b,'fill-rule','evenodd');
+ if(stroke){
+ attr(b,'stroke','black');
+ for(const k of props.slice(5,9))if(st[k]&&/^[\w.+-]+$/.test(st[k]))attr(b,k,st[k]);
+ b.dataset.sw=lengthOf(st['stroke-width']||'1');
+ }
+ count++;
+ }
+ visit(root,g,{});
+ if(!count)throw Error('Keine unterstützten Formen gefunden. Text in Illustrator zuerst in Pfade umwandeln.');
+ let vb=(root.getAttribute('viewBox')||'').trim().split(/[ ,\s]+/).map(Number);
+ const width=root.getAttribute('width'),height=root.getAttribute('height'),W=lengthOf(width),H=lengthOf(height);
+ if(vb.length!==4||!vb.every(Number.isFinite)||vb[2]<=0||vb[3]<=0)vb=W&&H?[0,0,W,H]:null;
+ if(vb){attr(svg,'width',vb[2]);attr(svg,'height',vb[3])}
+ svg.style.cssText='position:fixed;left:-100000px;visibility:hidden';
+ document.body.append(svg);
+ let box;
+ try{
+ const b=g.getBBox();
+ for(const el of svg.querySelectorAll('[data-sw]')){
+ const m=el.getCTM();pad=Math.max(pad,Number(el.dataset.sw)*Math.hypot(m.a,m.b,m.c,m.d)*.75);delete el.dataset.sw;
+ }
+ box=[b.x-pad,b.y-pad,b.width+2*pad,b.height+2*pad];
+ }finally{svg.remove();svg.removeAttribute('style')}
+ if(!box.every(Number.isFinite)||box[2]<=0||box[3]<=0)throw Error('Die Formen haben keine messbare Fläche.');
+ vb=vb||box;
+ return {svg,box,vb,width:W?width.trim():vb[2]*(H?H/vb[3]:1),height:H?height.trim():vb[3]*(W?W/vb[2]:1),ratio:root.getAttribute('preserveAspectRatio')};
+}
+let model,worker,rev=0,paths=[],timer,msgTimer,scale=1,ox=0,oy=0,z=1,previewURL;
+const view=$('view'),res=$('res'),curve=$('curve'),smooth=$('smooth'),prune=$('prune');
+function toast(s){clearTimeout(msgTimer);$('toast').hidden=false;$('toast').textContent=s;msgTimer=setTimeout(()=>$('toast').hidden=true,4600)}
+function busy(b){
+ $('status').classList.toggle('busy',b);
+ $('status').textContent=b?'Berechnung …':paths.length+extra.length===1?'1 Pfad':(paths.length+extra.length)+' Pfade';
+ $('copy').disabled=$('save').disabled=b||!paths.length;
+}
+function transform(){
+ attr($('world'),'transform','translate('+ox+' '+oy+') scale('+scale+')');
+ $('zoom').textContent=Math.round(z*100)+' %';
+}
+function fit(){
+ if(!model)return;
+ let [x,y,w,h]=model.box;
+ const W=view.clientWidth,H=view.clientHeight;
+ if(extra.length){
+ const b=$('drawing').getBBox(),left=Math.min(x,b.x),top=Math.min(y,b.y);
+ w=Math.max(x+w,b.x+b.width)-left;h=Math.max(y+h,b.y+b.height)-top;x=left;y=top;
+ }
+ scale=Math.max(.00001,Math.min(W*.84/w,(H-135)*.9/h));z=1;
+ ox=W/2-(x+w/2)*scale;oy=H/2-(y+h/2)*scale;transform()
+}
+function zoom(f,x=view.clientWidth/2,y=view.clientHeight/2){
+ f=Math.max(.1,Math.min(64,z*f))/z;z*=f;scale*=f;ox=x+(ox-x)*f;oy=y+(oy-y)*f;transform()
+}
+view.onwheel=e=>{e.preventDefault();const r=view.getBoundingClientRect();zoom(Math.exp(-e.deltaY*.002),e.clientX-r.left,e.clientY-r.top)};
+let drag;
+view.onpointerdown=e=>{view.setPointerCapture(e.pointerId);drag=[e.clientX-ox,e.clientY-oy]};
+view.onpointermove=e=>{if(drag){ox=e.clientX-drag[0];oy=e.clientY-drag[1];transform()}};
+view.onlostpointercapture=()=>drag=null;
+$('plus').onclick=()=>zoom(1.25);$('minus').onclick=()=>zoom(.8);$('fit').onclick=fit;
+$('expand').onclick=()=>$('workspace').classList.toggle('big');
+document.addEventListener('keydown',e=>{if(e.key==='Escape')$('workspace').classList.remove('big')});
+new ResizeObserver(fit).observe(view);
+$('original').onchange=()=>{$('under').style.display=$('original').checked?'':'none';document.querySelector('.gray').style.opacity=$('original').checked?1:.4};
+function data(p,dx=0,dy=0){
+ const xy=([x,y])=>num(x-dx)+' '+num(y-dy);
+ if(!curved||p.length<4)return 'M'+p.map(xy).join(' L');
+ let str='M'+xy(p[0]);
+ for(let i=1;i<p.length;i+=3)str+=' C'+xy(p[i])+' '+xy(p[i+1])+' '+xy(p[i+2]);
+ return str;
+}
+const parallel=$('parallel'),gap=$('gap');
+let first=[],extra=[],curved=true;
+function offsetPath(p,mm){
+ // Transform to physical page coordinates before constructing unit normals.
+ const sx=lengthOf(model.width)/model.vb[2],sy=lengthOf(model.height)/model.vb[3];
+ const uniform=(model.ratio?.includes('slice')?Math.max:Math.min)(sx,sy);
+ const [fx,fy]=(model.ratio?.includes('none')?[sx,sy]:[uniform,uniform]).map(v=>v*25.4/96);
+ const q=p.map(([x,y])=>[x*fx,y*fy]),out=[];
+ const distance=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
+ const tolerance=Math.min(.012,Math.abs(mm)*.025);
+ function normal(a,b){
+ const l=distance(a,b)||1;
+ return [(a[1]-b[1])/l,(b[0]-a[0])/l];
+ }
+ function push(pt){out.push([pt[0]/fx,pt[1]/fy])}
+ function join(pt){
+ const a=out.at(-1);
+ if(!a)push(pt);
+ else if(distance([a[0]*fx,a[1]*fy],pt)>1e-7){
+ if(curved){out.push(a);push(pt)}
+ push(pt)
+ }
+ }
+ const closed=distance(q[0],q.at(-1))<1e-8;
+ if(!curved||q.length===2){
+ const last=q.length-1;
+ for(let i=0;i<=last;i++){
+ const a=q[i],prev=q[i-1]||(closed?q[last-1]:null),next=q[i+1]||(closed?q[1]:null);
+ const u=prev?normal(prev,a):normal(a,next),v=next?normal(a,next):u;
+ const d=mm/Math.max(.5,1+u[0]*v[0]+u[1]*v[1]);
+ push([a[0]+d*(u[0]+v[0]),a[1]+d*(u[1]+v[1])]);
+ }
+ return out;
+ }
+ function point(a,b,c,d,t){
+ const s=1-t;
+ return [0,1].map(k=>s**3*a[k]+3*s*s*t*b[k]+3*s*t*t*c[k]+t**3*d[k]);
+ }
+ // Fit cubic pieces to the true normal offset; refine tight bends locally.
+ for(let i=1;i<q.length;i+=3){
+ const a=q[i-1],b=q[i],c=q[i+1],d=q[i+2];
+ function sample(t){
+ const s=1-t,pt=point(a,b,c,d,t);
+ const [x,y]=[0,1].map(k=>s*s*(b[k]-a[k])+2*s*t*(c[k]-b[k])+t*t*(d[k]-c[k]));
+ const n=Math.hypot(x,y)>1e-10?normal([0,0],[x,y]):normal(a,d);
+ return [pt[0]+mm*n[0],pt[1]+mm*n[1]];
+ }
+ function fitPart(lo,hi,A,D,depth){
+ const step=hi-lo,U=sample(lo+step/3),V=sample(lo+2*step/3);
+ const B=[],C=[];
+ for(let k=0;k<2;k++){
+ const u=27*U[k]-8*A[k]-D[k],v=27*V[k]-A[k]-8*D[k];
+ B.push((2*u-v)/18);C.push((2*v-u)/18);
+ }
+ if(depth<8&&[.15,.5,.85].some(t=>distance(point(A,B,C,D,t),sample(lo+step*t))>tolerance)){
+ const mid=(lo+hi)/2,M=sample(mid);
+ fitPart(lo,mid,A,M,depth+1);fitPart(mid,hi,M,D,depth+1);
+ }else{push(B);push(C);push(D)}
+ }
+ const start=sample(0);join(start);fitPart(0,1,start,sample(1),0);
+ }
+ if(closed)join([out[0][0]*fx,out[0][1]*fy]);
+ // Clip small return loops on the inside of a corner, without changing
+ // the rest of the cubic or removing intentional large loops.
+ function trimCorners(points){
+ const cross=(a,b)=>a[0]*b[1]-a[1]*b[0],sub=(a,b)=>[a[0]-b[0],a[1]-b[1]];
+ const mix=(a,b,t)=>[a[0]+t*(b[0]-a[0]),a[1]+t*(b[1]-a[1])];
+ const segments=[];
+ let length=0;
+ for(let i=0;i<points.length-1;i+=3){
+ const [a,b,c,d]=points.slice(i,i+4);
+ let prev=a;
+ for(let j=1;j<=6;j++){
+ const end=point(a,b,c,d,j/6),dir=sub(end,prev);
+ let cut=false;
+ for(let k=segments.length-2;k>=0&&length-segments[k].length<Math.abs(mm)*3;k--){
+ const old=segments[k];
+ if(old.i===i)continue;
+ const det=cross(old.dir,dir);
+ if(Math.abs(det)<1e-12)continue;
+ const delta=sub(prev,old.prev),u=cross(delta,dir)/det,v=cross(delta,old.dir)/det;
+ if(u<0||u>1||v<0||v>1)continue;
+ const l=(old.j-1+u)/6,r=(j-1+v)/6;
+ const [A,B,C,D]=points.slice(old.i,old.i+4);
+ const left=mix(A,B,l),right=mix(c,d,r);
+ const hit=mix(prev,end,v);
+ points.splice(old.i+1,i+3-old.i,left,mix(left,mix(B,C,l),l),hit,mix(mix(b,c,r),right,r),right,d);
+ i=old.i+3;segments.length=0;cut=true;break;
+ }
+ if(cut)break;
+ length+=distance(end,prev);
+ segments.push({length,i,j,prev,dir});prev=end;
+ }
+ }
+ return points;
+ }
+ return trimCorners(out.map(([x,y])=>[x*fx,y*fy])).map(([x,y])=>[x/fx,y/fy]);
+}
+function redrawExtra(){
+ $('gapBox').hidden=!parallel.checked;
+ gap.style.setProperty('--p',100*(gap.value-gap.min)/(gap.max-gap.min)+'%');
+ $('distance').value=Number(gap.value).toLocaleString('de-DE',{minimumFractionDigits:1})+' mm';
+ const half=Number(gap.value)/2;
+ $('halfGap').textContent=half.toLocaleString('de-DE',{maximumFractionDigits:2})+' mm';
+ $('firstKey').textContent=parallel.checked?'Linie 1':'Mittellinie';
+ first=parallel.checked?paths.map(p=>offsetPath(p,-half)):paths;
+ extra=parallel.checked?paths.map(p=>offsetPath(p,half)):[];
+ attr($('lines'),'d',first.map(p=>data(p)).join(' '));
+ attr($('second'),'d',extra.map(p=>data(p)).join(' '));
+ $('secondKey').style.display=parallel.checked?'flex':'none';
+ if(!$('status').classList.contains('busy'))busy(false);
+}
+parallel.onchange=gap.oninput=redrawExtra;
+
+async function render(id){
+ let transfer={};
+ try{
+ if(!worker){
+ const [x,y,bw,bh]=model.box,r=(+res.value-8)/Math.max(bw,bh),w=Math.ceil(bw*r)+8,h=Math.ceil(bh*r)+8;
+ const box=[x-4/r,y-4/r,w/r,h/r],svg=model.svg;
+ attr(svg,'viewBox',box.join(' '));attr(svg,'width',w);attr(svg,'height',h);
+ const url=URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(svg)],{type:'image/svg+xml'}));
+ const img=new Image();img.src=url;
+ await img.decode();
+ if(id!==rev){URL.revokeObjectURL(url);return}
+ const canvas=document.createElement('canvas');canvas.width=w;canvas.height=h;
+ const ctx=canvas.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,w,h);ctx.drawImage(img,0,0);
+ const pixels=ctx.getImageData(0,0,w,h).data,a=new Uint8Array(w*h);
+ for(let i=w*2;i<a.length-w*2;i++)if(i%w>1&&i%w<w-2&&pixels[i*4]<128)a[i]=1;
+ transfer={w,h,a};
+ if(previewURL)URL.revokeObjectURL(previewURL);previewURL=url;
+ ['x','y','width','height'].forEach((k,i)=>attr($('under'),k,box[i]));
+ attr($('under'),'href',url);
+ worker=new Worker(workerURL);
+ worker.onerror=()=>{toast('Berechnung fehlgeschlagen. Bitte die Auflösung reduzieren.');paths=[];redrawExtra();busy(false);worker=null};
+ worker.onmessage=({data:d})=>{
+ if(d.id!==rev)return;
+ curved=+curve.value>0;
+ paths=d.paths.map(p=>p.map(([u,v])=>[box[0]+(u+.5)/r,box[1]+(v+.5)/r]));
+ redrawExtra();busy(false);
+ if(!paths.length)toast('Keine Mittellinie gefunden. Auflösung erhöhen oder die Konturen prüfen.');
+ };
+ }
+ worker.postMessage({...transfer,id,strength:+curve.value/100,t:+smooth.value,min:+prune.value},transfer.a?[transfer.a.buffer]:[]);
+ }catch(e){if(id===rev){paths=[];redrawExtra();busy(false);toast('SVG konnte nicht gerendert werden. Bitte die Datei prüfen.');console.error(e)}}
+}
+function schedule(full=false,delay=125){
+ if(full){worker?.terminate();worker=null}
+ const id=++rev;busy(true);clearTimeout(timer);timer=setTimeout(()=>render(id),delay)
+}
+function update(){
+ for(const el of [res,curve,smooth,prune]){
+ el.style.setProperty('--p',100*(el.value-el.min)/(el.max-el.min)+'%');
+ el.previousElementSibling.querySelector('output').value=Number(el.value).toLocaleString('de-DE',{minimumFractionDigits:el===smooth?1:0})+(el===curve?' %':' px');
+ }
+}
+for(const el of [res,curve,smooth,prune])el.oninput=()=>{update();schedule(el===res)};
+$('reset').onclick=()=>{for(const el of [res,curve,smooth,prune])el.value=el.defaultValue;update();schedule(true)};
+function load(s,name){
+ try{model=parse(s)}catch(e){toast(e.message);return}
+ $('toast').hidden=true;$('name').textContent=name;paths=[];redrawExtra();attr($('lines'),'d','');$('under').removeAttribute('href');
+ fit();schedule(true,0);document.querySelector('details').open=false;
+}
+$('drop').onclick=()=>$('file').click();
+async function readFile(file){
+ if(!file)return;
+ if(!/\.svg$/i.test(file.name)&&file.type!=='image/svg+xml')return toast('Bitte eine SVG-Datei auswählen.');
+ try{load(await file.text(),file.name)}catch{toast('Datei nicht lesbar.')}
+}
+$('file').onchange=e=>{readFile(e.target.files[0]);e.target.value=''};
+$('apply').onclick=()=>load($('code').value,'Code.svg');
+document.addEventListener('dragover',e=>{e.preventDefault();document.body.classList.add('drag')});
+document.addEventListener('dragleave',e=>{if(!e.relatedTarget)document.body.classList.remove('drag')});
+document.addEventListener('drop',e=>{e.preventDefault();document.body.classList.remove('drag');const d=e.dataTransfer;if(d.files.length)readFile(d.files[0]);else load(d.getData('text/plain'),'Ablage.svg')});
+document.addEventListener('paste',e=>{
+ if(e.target.tagName==='TEXTAREA')return;
+ const d=e.clipboardData,s=d.getData('image/svg+xml')||d.getData('text/plain')||d.getData('text/html').match(/<svg[\s\S]*?<\/svg>/i)?.[0];
+ e.preventDefault();
+ if(s)load(s,'Zwischenablage.svg');else if(d.files.length)readFile(d.files[0]);else toast('Kein SVG-Code in der Zwischenablage.')
+});
+function exported(){
+ const svg=document.createElementNS(ns,'svg'),keep=$('coords').checked;
+ let [x,y,w,h]=model.vb,dx=0,dy=0,W=model.width,H=model.height;
+ const pen=Math.max(.000001,Math.max(...model.box.slice(2))/1000);
+ if(!keep){
+ const bounds=$('drawing').getBBox(),l=bounds.x,t=bounds.y,r=l+bounds.width,b=t+bounds.height;
+ dx=l-pen;dy=t-pen;x=y=0;
+ const factor=model.ratio?.includes('slice')?Math.max:Math.min;
+ const f=factor(lengthOf(W)/w,lengthOf(H)/h);
+ w=r-l+2*pen;h=b-t+2*pen;W=num(w*f);H=num(h*f);
+ }
+ if(keep&&model.ratio)attr(svg,'preserveAspectRatio',model.ratio);
+ attr(svg,'viewBox',[x,y,keep?w:num(w),keep?h:num(h)].join(' '));attr(svg,'width',W);attr(svg,'height',H);
+ for(const p of [...first,...extra]){
+ const line=document.createElementNS(ns,'path');
+ for(const [k,v] of Object.entries({d:data(p,dx,dy),fill:'none',stroke:'#000000','stroke-width':num(pen),'stroke-linecap':'round','stroke-linejoin':'round'}))attr(line,k,v);
+ svg.append('\n  ',line);
+ }
+ svg.append('\n');return new XMLSerializer().serializeToString(svg);
+}
+$('save').onclick=()=>{
+ const link=document.createElement('a');link.download=$('name').textContent.replace(/\.svg$/i,'')+'-Mittellinie.svg';
+ link.href=URL.createObjectURL(new Blob([exported()],{type:'image/svg+xml'}));link.click();setTimeout(()=>URL.revokeObjectURL(link.href),30000);toast('SVG-Download gestartet.');
+};
+$('copy').onclick=async()=>{
+ const s=exported();
+ try{
+ try{
+ if(!window.ClipboardItem||!ClipboardItem.supports?.('image/svg+xml'))throw Error();
+ await navigator.clipboard.write([new ClipboardItem({'image/svg+xml':new Blob([s],{type:'image/svg+xml'}),'text/plain':new Blob([s],{type:'text/plain'})})])
+ }catch{await navigator.clipboard.writeText(s)}
+ }catch{
+ const dialog=$('manual'),ta=dialog.querySelector('textarea');ta.value=s;dialog.showModal();ta.select();
+ try{if(!document.execCommand('copy'))return}catch{return}dialog.close()
+ }
+ toast('In Zwischenablage kopiert!');
+};
+update();load(example,'Beispiel.svg');
+</script>
+</html>
